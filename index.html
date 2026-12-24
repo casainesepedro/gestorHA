@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gestor da Casa</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Casa">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1.1.0-202612230805">
+<link rel="stylesheet" href="mobile.css?v=1.1.0-202612230805">
+<script>window.GESTOR_VERSAO='1.1.0-202612230805';</script>
+</head>
+<body>
+<div id="app">
+  <header id="top"><button id="menu" aria-label="Menu">☰</button><b id="ttl">Gestor da Casa</b><i id="dot"></i></header>
+  <aside id="side">
+    <div id="logo"><img src="icon.png" alt=""><div><b>Gestor da Casa</b><small id="hello">Olá!</small></div></div>
+    <nav id="nav"></nav>
+    <div id="conn"><i></i><span>a ligar…</span></div>
+  </aside>
+  <div id="shade"></div>
+  <main id="main">
+    <div id="page"></div>
+    <iframe id="frame3d" title="Casa 3D"></iframe>
+  </main>
+  <nav id="tabs">
+    <button data-go="inicio"><span>🏠</span>Início</button>
+    <button data-go="estores"><span>🪟</span>Estores</button>
+    <button data-go="clima"><span>🌡️</span>Clima</button>
+    <button data-go="casa3d"><span>🧊</span>3D</button>
+    <button data-more><span>☰</span>Mais</button>
+  </nav>
+</div>
+<div id="toast"></div>
+<script src="mobile.js?v=1.1.0-202612230805"></script>
+<script src="ha-web.js?v=1.1.0-202612230805"></script>
+</body></html>
