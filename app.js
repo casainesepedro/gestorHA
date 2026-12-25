@@ -105,7 +105,7 @@ const PAGES=[
 ];
 function go(p){ if(!PAGES.some(x=>x.id===p)) p='inicio'; PAGE=p; lastHTML=''; document.getElementById('page').scrollTop=0;
   document.body.classList.toggle('p3d',p==='casa3d');
-  if(p==='casa3d'){ const f=document.getElementById('frame3d'); if(!f.src){ f.src='casa3d/app3d.html'; setHass3d(); } }
+  if(p==='casa3d'){ const f=document.getElementById('frame3d'); if(!f.src){ f.src='casa3d.html'; setHass3d(); } }
   load(p); render(); api()&&api().remember_page(p); }
 function navHTML(){
   const badge={inicio:alertsCount()?`<span class="dot"></span>`:'', automacoes:`<span class="cnt">${ids('automation').filter(i=>st(i)==='on').length}</span>`,
