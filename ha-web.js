@@ -12,6 +12,19 @@ const HERE=location.origin+location.pathname.replace(/[^/]*$/,'');      // clien
 const norm=u=>{u=(u||'').trim().replace(/\/+$/,''); if(u&&!/^https?:\/\//.test(u)) u='https://'+u; return u;};
 const DEMO=new URLSearchParams(location.search).has('demo');               // só para testes: dados de exemplo
 
+/* ── versão nova no GitHub? O iPhone guarda a página antiga em cache; versao.txt nunca vem da cache.
+   Se a versão publicada for outra, recarrega com ?v=nova (o que obriga a ir buscar tudo de novo). ── */
+function checkVersion(){
+  const q=new URLSearchParams(location.search);
+  if(DEMO||q.has('code')) return;                                          // não estragar o regresso do login do HA
+  fetch('versao.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{ v=v.trim();
+    if(!v||v===window.GESTOR_VERSAO||sessionStorage.getItem(K+'reload')===v) return;
+    sessionStorage.setItem(K+'reload',v); location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash);
+  }).catch(()=>{});
+}
+checkVersion();
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkVersion(); });   // ao voltar à app
+
 /* ── entrada ── */
 function setup(msg){
   const ha=get('url')||'';
