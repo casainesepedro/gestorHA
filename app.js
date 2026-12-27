@@ -4,6 +4,9 @@ const E={
   temp:'sensor.sensor_th_temperatura', hum:'sensor.sensor_th_humidade', thBat:'sensor.sensor_th_bateria',
   weather:'weather.maia', fire:'sensor.maia_risco_de_incendio', uv:'sensor.maia_indice_uv', alert:'sensor.maia_alerta_meteorologico',
   ac:'climate.sala_de_estar_ac_sala', hp:'climate.lavandaria_bomba_de_calor',
+  // tomada com medição (SONOFF S60ZBTPF) onde está ligada a bomba de calor
+  hpPlug:'switch.lavandaria_tomada_bomba_de_calor', hpW:'sensor.lavandaria_tomada_bomba_de_calor_potencia',
+  hpKwh:'sensor.lavandaria_tomada_bomba_de_calor_resumo_entregue', hpV:'sensor.lavandaria_tomada_bomba_de_calor_tensao',
   acTurbo:'switch.sala_de_estar_ac_sala_turbo', acFan:'switch.sala_de_estar_ac_sala_xtra_fan', acLight:'switch.sala_de_estar_ac_sala_panel_light',
   tv:'media_player.sala_de_estar_tv_hisense_television_2', tvMute:'switch.sala_de_estar_tv_hisense_silenciar_2', remoteBat:'sensor.remote_control_bateria',
   echoDot:'media_player.echo_dot', echoShow:'media_player.escritorio_echo_show', echoSpot:'media_player.echo_spot', casaToda:'media_player.everywhere',
@@ -244,7 +247,7 @@ function pInicio(){
   q.push(qb('blinds',allOpen?'on':'','🪟',allOpen?'Fechar estores':'Abrir estores',`Escritório ${bp[0]??'--'}% · Quarto ${bp[1]??'--'}% · Sala ${bp[2]??'--'}%`));
   const tvOn=!['off','standby'].includes(st(E.tv))&&!na(st(E.tv));
   q.push(qb('tv',tvOn?'on':'','📺','TV da sala',tvOn?tr(st(E.tv)):'Desligada'));
-  q.push(qb('hp',st(E.hp)!=='off'&&!na(st(E.hp))?'warm':'','♨️','Água quente',na(st(E.hp))?'Indisponível':st(E.hp)==='off'?'Desligada':fmt(at(E.hp,'temperature'),0)+'° · '+tr(st(E.hp))));
+  q.push(qb('hp',st(E.hp)!=='off'&&!na(st(E.hp))?'warm':'','♨️','Água quente',(na(st(E.hp))?'Indisponível':st(E.hp)==='off'?'Desligada':fmt(at(E.hp,'temperature'),0)+'° · '+tr(st(E.hp)))+(num(E.hpW)!=null?' · '+wTxt(num(E.hpW)):'')));
   q.push(qb('door',st(E.door)==='on'?'alert':'','🚪','Porta de entrada',(st(E.door)==='on'?'Aberta':'Fechada')+' · '+ago(E.door)));
   return hd(`${greet()}!`,now.toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'})+' · '+people)+
   `<div class="hero">
@@ -264,6 +267,7 @@ function pInicio(){
   <div class="grid k">
     ${kpi('👕 Máquina da roupa',esc(tr(st(E.wash))),washing()&&num(E.washLeft)?'faltam '+minTxt(num(E.washLeft)):'energia hoje '+kwh(E.washKwh))}
     ${kpi('🍽️ Máquina da loiça',esc(tr(st(E.dish))),dishRun()?fmt(num(E.dishProg,0),0)+'%'+dishEndTxt():ago(E.dish))}
+    ${S(E.hpW)?kpi('♨️ Bomba de calor',num(E.hpW)!=null?wTxt(num(E.hpW)):'--',st(E.hpPlug)==='off'?'tomada desligada':'agora · '+kwhTxt(hpToday())+' hoje'):''}
     ${kpi('☀️ Sol',st(E.sunRise)&&!na(st(E.sunRise))?hm(new Date(st(E.sunRise))):'--','pôr do sol '+(na(st(E.sunSet))?'--':hm(new Date(st(E.sunSet)))))}
     ${kpi('🕶️ Índice UV',fmt(st(E.uv),0),'🔥 risco de incêndio '+fmt(st(E.fire),0)+' / 5')}
   </div>`;
@@ -399,7 +403,21 @@ function pEletro(){
       ${E.dishOpts.filter(([e])=>S(e)).map(([e,l])=>`<div class="opt"><div class="grow">${l}</div>${tog(st(e)==='on','toggle',`data-e="${e}"`)}</div>`).join('')}
       <div class="st" style="margin-top:6px">Para arrancar, carrega no botão de início remoto na própria máquina.</div></div>
   </div>
-  <div class="grid g2" style="margin-top:16px">${cSwitch(E.natal,'Tomada da lavandaria (luzes de Natal)','🔌')}${cClimate(E.hp,'Bomba de calor (água quente)','♨️')}</div>`;
+  <div class="grid g2" style="margin-top:16px">${cSwitch(E.natal,'Tomada da lavandaria (luzes de Natal)','🔌')}${cHpPlug()}</div>
+  <div class="grid g2" style="margin-top:16px">${cClimate(E.hp,'Bomba de calor (água quente)','♨️')}</div>`;
+}
+/* tomada com medição da bomba de calor: desligá-la corta a corrente à bomba, por isso pede confirmação */
+function cHpPlug(){
+  if(!S(E.hpPlug)&&!S(E.hpW)) return '';
+  const s=st(E.hpPlug), on=s==='on', w=num(E.hpW);
+  return `<div class="card"><div class="row"><div class="ico ${on&&w>20?'warm':on?'on':''}">🔌</div><div class="grow"><div class="ti">Tomada da bomba de calor</div>
+    <div class="st">${na(s)?'Indisponível':on?'Ligada':'Desligada — a bomba de calor está sem corrente'} · ${ago(E.hpPlug)}</div></div>
+    ${tog(on,'hpplug',`data-e="${E.hpPlug}"`)}</div>
+    <div class="grid k" style="margin-top:14px;grid-template-columns:repeat(3,1fr)">
+      <div><div class="st">Agora</div><b>${w!=null?wTxt(w):'--'}</b></div>
+      <div><div class="st">Hoje</div><b>${kwhTxt(hpToday())}</b></div>
+      <div><div class="st">Total medido</div><b>${kwhTxt(kwhNum(E.hpKwh))}</b></div></div>
+    <div class="st" style="margin-top:10px">${!na(st(E.hpV))?'Tensão '+fmt(num(E.hpV),0)+' V · ':''}<a href="#" data-go="energia">ver consumos ›</a></div></div>`;
 }
 
 /* ════════ Porta e sensores ════════ */
@@ -512,7 +530,7 @@ function pDefinicoes(){
 }
 
 /* ════════ Energia ════════
-   Só a máquina da roupa mede energia a sério. Para os outros aparelhos conta-se o tempo ligado
+   Medido: bomba de calor (tomada SONOFF) e máquina da roupa. Para os outros aparelhos conta-se o tempo ligado
    (histórico do HA) × uma potência estimada que se pode acertar na própria página. */
 const EN_DEV=[
   {id:E.natal,n:'Luzes de Natal',em:'🎄',w:30,on:s=>s==='on'},
@@ -521,72 +539,112 @@ const EN_DEV=[
   {id:E.dish,n:'Máquina da loiça',em:'🍽️',w:1100,on:s=>String(s).toLowerCase()==='run'},
 ];
 const EN_DEF={price:0.17};
+const EN_COL={hp:'#e8710a',wash:'#2b7de9'};
 const enCfg=k=>{const c=INFO.energy||{}; return c[k]!=null?c[k]:(k==='price'?EN_DEF.price:(EN_DEV.find(d=>d.id===k)||{}).w);};
 const eur=v=>v==null||isNaN(v)?'--':v.toLocaleString('pt-PT',{style:'currency',currency:'EUR',minimumFractionDigits:2});
 const kwhNum=id=>{const v=num(id); if(v==null) return null; return (at(id,'unit_of_measurement')||'kWh')==='Wh'?v/1000:v;};
 const kwhTxt=v=>v==null?'--':v<1?fmt(v*1000,0)+' Wh':fmt(v,2)+' kWh';
+const wTxt=w=>w==null?'--':w>=1000?fmt(w/1000,2)+' kW':fmt(w,0)+' W';
+const narrow=()=>window.innerWidth<700;
 function dayStart(off){const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-off); return d.getTime();}
+function monthStart(){const d=new Date(); d.setHours(0,0,0,0); d.setDate(1); return d.getTime();}
+/* bomba de calor: o contador da tomada só sobe; hoje = valor atual − valor no fim de ontem */
+function hpToday(){ const cur=kwhNum(E.hpKwh), en=D.en||{}; if(cur==null) return null; if(!en.hpLoaded) return null; return Math.max(0,cur-(en.hpDay0??0)); }
+function hpMonth(){ const cur=kwhNum(E.hpKwh), en=D.en||{}; if(cur==null||!en.hpLoaded) return null; return Math.max(0,cur-(en.hpMonth0??0)); }
+const rowT=x=>typeof x.start==='number'?x.start:Date.parse(x.start);
 async function loadEnergy(force){ if(!force&&fresh('en',5*60e3)||STATUS!=='ligado') return; D.en=D.en||{}; D.en.t=Date.now();
-  const r=await wsq({type:'recorder/statistics_during_period',start_time:new Date(dayStart(29)).toISOString(),period:'day',statistic_ids:[E.washKwh],types:['max','change','state']});
-  if(r.ok){ const rows=(r.result||{})[E.washKwh]||[]; const k=(at(E.washKwh,'unit_of_measurement')||'kWh')==='Wh'?1000:1;
-    D.en.wash=rows.map(x=>{const v=x.max!=null?x.max:x.change!=null?x.change:x.state; return [typeof x.start==='number'?x.start:Date.parse(x.start),v==null?null:v/k];}); }
+  const ids=[E.washKwh]; if(S(E.hpKwh)) ids.push(E.hpKwh);
+  const r=await wsq({type:'recorder/statistics_during_period',start_time:new Date(Math.min(dayStart(30),monthStart()-864e5)).toISOString(),period:'day',statistic_ids:ids,types:['max','change','state'],units:{energy:'kWh'}});
+  if(r.ok){ const res=r.result||{};
+    D.en.wash=(res[E.washKwh]||[]).map(x=>{const v=x.max!=null?x.max:x.change!=null?x.change:x.state; return [rowT(x),v];});
+    if(S(E.hpKwh)){ const rows=res[E.hpKwh]||[];
+      D.en.hp=rows.map(x=>[rowT(x),x.change]);
+      const before=t=>{const p=rows.filter(x=>rowT(x)<t); return p.length?p[p.length-1].state:null;};   // valor no fim do último dia antes de t
+      D.en.hpDay0=before(dayStart(0)); D.en.hpMonth0=before(monthStart()); D.en.hpLoaded=true; } }
   else D.en.washErr=r.error;
-  const h=await wsq({type:'history/history_during_period',start_time:new Date(dayStart(6)).toISOString(),entity_ids:EN_DEV.map(d=>d.id),minimal_response:true,no_attributes:true,significant_changes_only:false});
+  const ent=EN_DEV.map(d=>d.id); if(S(E.hpW)) ent.push(E.hpW);
+  const h=await wsq({type:'history/history_during_period',start_time:new Date(dayStart(6)).toISOString(),entity_ids:ent,minimal_response:true,no_attributes:true,significant_changes_only:false});
   if(h.ok){ D.en.on={}; const t0=dayStart(6), now=Date.now();
     for(const d of EN_DEV){ const arr=(h.result[d.id]||[]).map(x=>[1000*(x.lu||x.lc||0),x.s]).filter(p=>p[0]); const days=Array(7).fill(0);
       arr.forEach((p,i)=>{ if(!d.on(p[1])) return; let a=Math.max(p[0],t0); const b=i+1<arr.length?arr[i+1][0]:now;
         while(a<b){ const di=Math.floor((a-t0)/864e5), end=Math.min(b,t0+(di+1)*864e5); if(di>=0&&di<7) days[di]+=(end-a)/36e5; a=end; } });
-      D.en.on[d.id]=days; } }
+      D.en.on[d.id]=days; }
+    D.en.pow=(h.result[E.hpW]||[]).map(x=>[1000*(x.lu||x.lc||0),parseFloat(x.s)]).filter(p=>!isNaN(p[1])); }
   sched(); }
 function pEnergia(){
-  const price=enCfg('price'), en=D.en||{};
-  const today=kwhNum(E.washKwh), yest=kwhNum(E.washKwhY), month=kwhNum(E.washKwhM), pm=kwhNum(E.washKwhPM);
+  const price=enCfg('price'), en=D.en||{}, hasHp=!!S(E.hpW);
+  const today=kwhNum(E.washKwh), month=kwhNum(E.washKwhM), pm=kwhNum(E.washKwhPM);
+  const w=num(E.hpW), hpT=hpToday(), hpM=hpMonth();
   const on=en.on||{};
   const est=EN_DEV.map(d=>{const days=on[d.id]; const hrs=days?days.reduce((a,b)=>a+b,0):null; const w=enCfg(d.id); return {...d,days,hrs,today:days?days[6]:null,w,kwh:hrs==null?null:hrs*w/1000};});
   const estWeek=est.reduce((a,d)=>a+(d.kwh||0),0);
-  const wash7=(en.wash||[]).filter(p=>p[0]>=dayStart(6)).reduce((a,p)=>a+(p[1]||0),0);
-  return hd('Energia','Consumo da máquina da roupa (medido) e estimativa dos outros aparelhos pelo tempo que estiveram ligados',
+  const mTot=(month||0)+(hpM||0);
+  return hd('Energia',hasHp?'Medido: bomba de calor (tomada) e máquina da roupa. Os outros aparelhos são estimados pelo tempo que estiveram ligados.':'Consumo da máquina da roupa (medido) e estimativa dos outros aparelhos pelo tempo que estiveram ligados',
     `<button class="b sm" data-a="reload" data-k="en">↻ Atualizar</button><button class="b sm" data-a="openha" data-p="/energy">Painel de energia do HA</button>`)+
   `<div class="grid k">
+    ${hasHp?kpi('♨️ Bomba de calor · agora',st(E.hpPlug)==='off'?'Desligada':wTxt(w),st(E.hpPlug)==='off'?'a tomada está desligada':esc(tr(st(E.hp)))+(at(E.hp,'current_temperature')!=null?' · água a '+fmt(at(E.hp,'current_temperature'),0)+'°':'')):''}
+    ${hasHp?kpi('♨️ Bomba de calor · hoje',kwhTxt(hpT),eur(hpT*price)):''}
     ${kpi('👕 Máquina da roupa · hoje',kwhTxt(today),eur(today*price))}
-    ${kpi('👕 Ontem',kwhTxt(yest),eur(yest*price))}
-    ${kpi('👕 Este mês',kwhTxt(month),eur(month*price)+(pm!=null?' · mês passado '+kwhTxt(pm):''))}
-    ${kpi('📊 Estimativa 7 dias (outros)',en.on?kwhTxt(estWeek):'--',en.on?'≈ '+eur(estWeek*price)+' a '+fmt(price,3)+' €/kWh':'a calcular…')}
+    ${kpi('📅 Medido este mês',kwhTxt(mTot),eur(mTot*price)+(hasHp?' · bomba '+kwhTxt(hpM)+' · roupa '+kwhTxt(month):(pm!=null?' · mês passado '+kwhTxt(pm):'')))}
+    ${kpi('📊 Estimativa 7 dias (outros)',en.on?kwhTxt(estWeek):'--',en.on?'≈ '+eur(estWeek*price):'a calcular…')}
   </div>
-  <div class="card" style="margin-top:16px"><h3>👕 Máquina da roupa · consumo por dia (30 dias)<span class="r muted">medido pela máquina</span></h3>${barChart(en.wash,en.washErr)}</div>
-  ${sec('Tempo ligado e estimativa · últimos 7 dias')}
+  <div class="card" style="margin-top:16px"><h3>⚡ Consumo medido por dia · 30 dias<span class="r muted en-leg">${hasHp?`<i style="background:${EN_COL.hp}"></i>Bomba de calor `:''}<i style="background:${EN_COL.wash}"></i>Máquina da roupa</span></h3>
+    ${barChart([...(hasHp?[{n:'Bomba de calor',c:EN_COL.hp,rows:en.hp,today:hpT}]:[]),{n:'Máquina da roupa',c:EN_COL.wash,rows:en.wash,today}],en.washErr)}</div>
+  ${hasHp?`<div class="card" style="margin-top:16px"><h3>♨️ Potência da bomba de calor · últimas 24 h<span class="r muted">agora ${wTxt(w)}</span></h3>${powChart(en.pow)}</div>`:''}
+  ${sec('Outros aparelhos · tempo ligado e estimativa (7 dias)')}
   <div class="card"><div class="list">
-    <div class="it muted" style="font-size:12px"><div style="width:42px"></div><div class="grow">Aparelho</div><div style="width:170px">Por dia (7 dias até hoje)</div><div style="width:90px;text-align:right">Hoje</div><div style="width:90px;text-align:right">7 dias</div><div style="width:110px;text-align:right">Potência</div><div style="width:120px;text-align:right">Estimativa</div></div>
-    ${est.map(d=>`<div class="it"><div class="ico">${d.em}</div><div class="grow"><div class="ti" style="font-size:14px">${d.n}</div><div class="st">${tr(st(d.id))}</div></div>
-      <div style="width:170px">${spark(d.days)}</div>
-      <div style="width:90px;text-align:right">${hrsTxt(d.today)}</div><div style="width:90px;text-align:right"><b>${hrsTxt(d.hrs)}</b></div>
-      <div style="width:110px;text-align:right"><input class="inp wnum" type="number" min="0" step="10" value="${d.w}" id="en-${d.id}" data-en="${d.id}"> W</div>
-      <div style="width:120px;text-align:right"><b>${kwhTxt(d.kwh)}</b><div class="st">${d.kwh==null?'':eur(d.kwh*price)}</div></div></div>`).join('')}
+    <div class="it muted enh"><div class="e-ico"></div><div class="e-dev">Aparelho</div><div class="e-sp">Por dia (7 dias até hoje)</div><div class="e-td">Hoje</div><div class="e-wk">7 dias</div><div class="e-w">Potência</div><div class="e-est">Estimativa</div></div>
+    ${est.map(d=>`<div class="it enr"><div class="ico e-ico">${d.em}</div><div class="e-dev"><div class="ti">${d.n}</div><div class="st">${tr(st(d.id))}</div></div>
+      <div class="e-sp">${spark(d.days)}</div>
+      <div class="e-td"><span class="e-l">Hoje</span>${hrsTxt(d.today)}</div><div class="e-wk"><span class="e-l">7 dias</span><b>${hrsTxt(d.hrs)}</b></div>
+      <div class="e-w"><input class="inp wnum" type="number" min="0" step="10" value="${d.w}" id="en-${d.id}" data-en="${d.id}"> W</div>
+      <div class="e-est"><b>${kwhTxt(d.kwh)}</b><div class="st">${d.kwh==null?'':eur(d.kwh*price)}</div></div></div>`).join('')}
   </div>
-  <div class="row" style="margin-top:14px;gap:10px"><span class="muted">Preço da eletricidade</span><input class="inp wnum" style="width:90px" type="number" min="0" step="0.005" value="${price}" id="en-price" data-en="price"><span class="muted">€/kWh</span>
-    <span class="muted grow" style="text-align:right;font-size:12px">A potência é uma estimativa: muda-a para o valor da etiqueta do aparelho.</span></div></div>
-  <div class="card" style="margin-top:16px"><div class="row"><div class="ico blue">💡</div><div class="grow"><div class="ti">Quer medir tudo a sério?</div>
-    <div class="st" style="line-height:1.5">A tomada da lavandaria, o AC e a bomba de calor não medem energia. Um medidor no quadro elétrico (por exemplo Shelly EM) ou tomadas com medição mostravam aqui o consumo real da casa inteira, sem estimativas — e a bomba de calor (${tr(st(E.hp))}) entrava nas contas.</div></div></div></div>`;
+  <div class="row enp"><span class="muted">Preço da eletricidade</span><input class="inp wnum" style="width:90px" type="number" min="0" step="0.005" value="${price}" id="en-price" data-en="price"><span class="muted">€/kWh</span>
+    <span class="muted grow enp-n">A potência destes aparelhos é uma estimativa: muda-a para o valor da etiqueta.</span></div></div>
+  <div class="card" style="margin-top:16px"><div class="row"><div class="ico blue">💡</div><div class="grow"><div class="ti">Quer medir mais aparelhos?</div>
+    <div class="st" style="line-height:1.5">${hasHp?'A bomba de calor e a máquina da roupa já são medidas. ':''}O ar condicionado, a TV, a loiça e as luzes ainda são estimados. Mais tomadas com medição — ou um medidor no quadro elétrico (por exemplo Shelly EM) para a casa inteira — mostravam aqui o consumo real.</div></div></div></div>`;
 }
 const hrsTxt=h=>h==null?'--':h<1/60?'0 min':h<1?Math.round(h*60)+' min':fmt(h,h<10?1:0)+' h';
 function spark(days){ if(!days) return '<span class="muted">…</span>'; const mx=Math.max(1,...days);
-  return `<svg viewBox="0 0 170 32" width="170" height="32">${days.map((h,i)=>{const bh=Math.max(h>0?2:0,h/mx*28); const x=i*24+2;
+  return `<svg viewBox="0 0 170 32" width="170" height="32" preserveAspectRatio="none">${days.map((h,i)=>{const bh=Math.max(h>0?2:0,h/mx*28); const x=i*24+2;
     return `<rect x="${x}" y="${30-bh}" width="20" height="${bh}" rx="3" fill="${i===6?'#2b7de9':'#2b7de999'}"><title>${new Date(dayStart(6-i)).toLocaleDateString('pt-PT',{weekday:'short',day:'numeric'})}: ${hrsTxt(h)}</title></rect><rect x="${x}" y="30" width="20" height="1" fill="#dfe4ec"/>`;}).join('')}</svg>`;}
-function barChart(rows,err){
+/* barras empilhadas por dia: series=[{n,c,rows:[[t,kWh]],today}] */
+function barChart(series,err){
   if(err) return `<div class="empty">Não consegui ler as estatísticas: ${esc(err)}</div>`;
-  if(!rows) return '<div class="empty">A carregar…</div>';
-  const days=[]; for(let i=29;i>=0;i--){ const t=dayStart(i); const r=rows.find(p=>Math.abs(p[0]-t)<6*36e5); days.push([t,r?r[1]:null]); }
-  if(days.every(d=>!d[1])) return '<div class="empty">Sem lavagens registadas nos últimos 30 dias.</div>';
-  const W=900,H=200,L=44,B=24,T=10, mx=Math.max(...days.map(d=>d[1]||0))*1.15||1, bw=(W-L)/30;
+  if(series.every(s=>!s.rows)) return '<div class="empty">A carregar…</div>';
+  const N=narrow(), W=N?420:900,H=N?230:200,L=N?40:44,B=N?28:24,T=10, fs=N?15:11, lab=N?7:5;
+  const days=[]; for(let i=29;i>=0;i--){ const t=dayStart(i);
+    days.push([t,series.map(s=>{ if(i===0&&s.today!=null) return s.today; const r=(s.rows||[]).find(p=>Math.abs(p[0]-t)<6*36e5); return r&&r[1]>0?r[1]:0; })]); }
+  if(days.every(d=>d[1].every(v=>!v))) return '<div class="empty">Sem consumos registados nos últimos 30 dias.</div>';
+  const mx=Math.max(...days.map(d=>d[1].reduce((a,b)=>a+b,0)))*1.15||1, bw=(W-L)/30;
   const Y=v=>T+(1-v/mx)*(H-T-B); let g='';
-  const step=mx>2?Math.ceil(mx/4):mx>0.4?0.25:0.1;
-  for(let v=0; v<=mx; v+=step) g+=`<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6eaf0"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" fill="#7a8496" font-size="11">${fmt(v,step<1?2:0)}</text>`;
-  const bars=days.map(([t,v],i)=>{const x=L+i*bw+1, d=new Date(t), lab=d.toLocaleDateString('pt-PT',{weekday:'short',day:'numeric',month:'short'});
-    const tip=`${lab}: <b>${v?kwhTxt(v):'sem lavagem'}</b>${v?' · '+eur(v*enCfg('price')):''}`;
-    const h=v?Math.max(2,H-B-Y(v)):0;
-    return `<g data-tip="${esc(tip)}"><rect x="${x-1}" y="${T}" width="${bw}" height="${H-T-B}" fill="transparent"/>${h?`<path d="M${x},${H-B} v${-(h-4)} q0,-4 4,-4 h${bw-10} q4,0 4,4 v${h-4} z" fill="${i===29?'#2b7de9':'#2b7de9bb'}"/>`:''}
-      ${i%5===4||i===29?`<text x="${x+bw/2-1}" y="${H-6}" text-anchor="middle" fill="#7a8496" font-size="11">${i===29?'hoje':d.getDate()+'/'+(d.getMonth()+1)}</text>`:''}</g>`;}).join('');
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${g}${bars}<text x="${L-6}" y="${T-1}" text-anchor="end" fill="#7a8496" font-size="10">kWh</text></svg></div>`;
+  const step=mx>8?Math.ceil(mx/4):mx>2?1:mx>0.4?0.25:0.1;
+  for(let v=0; v<=mx; v+=step) g+=`<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6eaf0"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" fill="#7a8496" font-size="${fs}">${fmt(v,step<1?2:0)}</text>`;
+  const bars=days.map(([t,vs],i)=>{const x=L+i*bw+1, d=new Date(t), lb=d.toLocaleDateString('pt-PT',{weekday:'short',day:'numeric',month:'short'}), tot=vs.reduce((a,b)=>a+b,0);
+    const tip=`${lb}${i===29?' (até agora)':''}: <b>${tot?kwhTxt(tot):'sem consumo'}</b>${tot?' · '+eur(tot*enCfg('price')):''}`+series.map((s,k)=>vs[k]?`<br><i style="background:${s.c}"></i>${s.n} ${kwhTxt(vs[k])}`:'').join('');
+    let y=H-B, segs='';
+    vs.forEach((v,k)=>{ if(!v) return; const h=Math.max(1.5,(H-B)-Y(v)); y-=h; segs+=`<rect x="${x}" y="${y}" width="${bw-2}" height="${h}" fill="${series[k].c}" opacity="${i===29?1:.8}"/>`; });
+    return `<g data-tip="${esc(tip)}"><rect x="${x-1}" y="${T}" width="${bw}" height="${H-T-B}" fill="transparent"/>${segs}
+      ${(29-i)%lab===0?`<text x="${x+bw/2-1}" y="${H-6}" text-anchor="middle" fill="#7a8496" font-size="${fs}">${i===29?'hoje':d.getDate()+'/'+(d.getMonth()+1)}</text>`:''}</g>`;}).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${g}${bars}<text x="${L-6}" y="${T-1}" text-anchor="end" fill="#7a8496" font-size="${fs-1}">kWh</text></svg></div>`;
+}
+/* potência da bomba de calor nas últimas 24 h (degraus, como o sensor reporta) */
+function powChart(pts){
+  if(!pts) return '<div class="empty">A carregar…</div>';
+  const now=Date.now(), t0=now-864e5, p=pts.filter(q=>q[0]>=t0), prev=pts.filter(q=>q[0]<t0).pop();
+  if(prev) p.unshift([t0,prev[1]]); if(!p.length) return '<div class="empty">Ainda sem leituras da tomada.</div>';
+  p.push([now,p[p.length-1][1]]);
+  const N=narrow(), W=N?420:900,H=N?190:170,L=N?46:50,B=N?28:24,T=10, fs=N?15:11;
+  const mx=Math.max(100,...p.map(q=>q[1]))*1.1, X=t=>L+(t-t0)/864e5*(W-L), Y=v=>T+(1-v/mx)*(H-T-B);
+  let d=`M${X(p[0][0])},${Y(p[0][1])}`; for(let i=1;i<p.length;i++) d+=` H${X(p[i][0])} V${Y(p[i][1])}`;
+  const step=mx>2000?1000:mx>800?400:mx>300?100:50; let g='';
+  for(let v=0; v<=mx; v+=step) g+=`<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6eaf0"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" fill="#7a8496" font-size="${fs}">${v>=1000?fmt(v/1000,1)+'k':v}</text>`;
+  for(let k=0;k<=24;k+=N?6:3){ const t=t0+k*36e5; g+=`<text x="${X(t)}" y="${H-6}" text-anchor="${k===0?'start':k===24?'end':'middle'}" fill="#7a8496" font-size="${fs}">${k===24?'agora':hm(new Date(t))}</text>`; }
+  // energia nestas 24 h, pela área do gráfico
+  let wh=0; for(let i=0;i<p.length-1;i++) wh+=p[i][1]*(p[i+1][0]-p[i][0])/36e5;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${g}<path d="${d} V${Y(0)} H${X(p[0][0])} Z" fill="${EN_COL.hp}22"/><path d="${d}" fill="none" stroke="${EN_COL.hp}" stroke-width="${N?2.5:2}"/><text x="${L-6}" y="${T-1}" text-anchor="end" fill="#7a8496" font-size="${fs-1}">W</text></svg></div>
+    <div class="st" style="margin-top:6px">Nas últimas 24 h: ${kwhTxt(wh/1000)} · ${eur(wh/1000*enCfg('price'))} · pico de ${wTxt(Math.max(...p.map(q=>q[1])))}</div>`;
 }
 /* dica flutuante para elementos com data-tip */
 document.addEventListener('mouseover',e=>{ const t=e.target.closest&&e.target.closest('[data-tip]'); let g=document.getElementById('gtip');
@@ -647,7 +705,7 @@ function load(p){
   if(p==='inicio'||p==='clima') loadFc();
   if(p==='clima') loadHist();
   if(p==='seguranca') loadLog();
-  if(p==='energia') loadEnergy();
+  if(p==='energia'||p==='inicio'||p==='eletro') loadEnergy();
   if(p==='listas') E.todos.forEach(([id])=>S(id)&&loadTodo(id));
   if(p==='definicoes'&&!CONN) api()&&api().conn_load().then(c=>{CONN=c; lastHTML=''; sched();});
 }
@@ -660,6 +718,7 @@ document.addEventListener('click',e=>{
   const a=b.dataset.a, id=b.dataset.e;
   switch(a){
     case 'toggle': call('homeassistant','toggle',{entity_id:id}); break;
+    case 'hpplug': if(st(id)!=='on'||confirm('Desligar a tomada corta a corrente à bomba de calor (fica sem água quente). Desligar?')) call('homeassistant','toggle',{entity_id:id}); break;
     case 'media': { if(b.dataset.s) call('media_player',b.dataset.s,{entity_id:id}); else alexaSay(id,b.dataset.c); break; }
     case 'mute': call('media_player','volume_mute',{entity_id:id,is_volume_muted:!at(id,'is_volume_muted')}); break;
     case 'ask': { const inp=document.getElementById('ask-'+id); const c=inp&&inp.value.trim(); if(!c) return; alexaSay(id,c); inp.value=''; break; }
